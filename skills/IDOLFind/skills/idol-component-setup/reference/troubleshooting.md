@@ -1,16 +1,3 @@
-<!--
-BEGIN COPYRIGHT NOTICE
-Copyright 2026 Open Text.
-
-The only warranties for products and services of Open Text and its affiliates and licensors
-("Open Text") are as may be set forth in the express warranty statements accompanying such
-products and services. Nothing herein should be construed as constituting an additional warranty.
-Open Text shall not be liable for technical or editorial errors or omissions contained herein.
-The information contained herein is subject to change without notice.
-
-END COPYRIGHT NOTICE
--->
-
 # Troubleshooting IDOL components
 
 ## Won't start / exits straight away
@@ -19,7 +6,7 @@ END COPYRIGHT NOTICE
 |---|---|---|
 | Licence errors | See `licensing.md` | |
 | Community: `"SecurityInfoKeys" should specify a valid AES key…`, `Failed to initialise security` | Placeholder key path in the shipped config | Generate a key with `autpassword -x -tAES -oKeyFile=…` and point `SecurityInfoKeys` at it |
-| Community logs "Indexer could not establish connection with Agent DRE. Will retry soon." every 15 s, stops answering, and ignores `action=stop` | No Agentstore running (or wrong `[AgentDre]` host/port). Community requires `[AgentDre]`; it cannot be commented out | Install and start an Agentstore first (a separate Content extract with `agentstore.cfg`), then start Community. To stop the broken one, use a normal terminate signal on the PID found by its port |
+| Community logs "Indexer could not establish connection with Agent DRE. Will retry soon." every 15 s, stops answering, and ignores `stop` | No Agentstore running (or wrong `[AgentDre]` host/port). Community requires `[AgentDre]`; it cannot be commented out | Install and start an Agentstore first (a separate Content extract with `agentstore.cfg`), then start Community. To stop the broken one, use a normal terminate signal on the PID found by its port |
 | Community waits at start-up for the Data DRE | Content not running, or wrong `[DataDre]` | Start Content first; check host and port |
 | Linux: `error while loading shared libraries` | Library path | Run from the component folder with `LD_LIBRARY_PATH=.` (View: `.:./filters`) |
 | Hangs at start-up in a script | `start-*.sh` runs `clear` and waits for Enter | Run the executable directly or as a service |
@@ -30,8 +17,9 @@ END COPYRIGHT NOTICE
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Client is not allowed to execute this action` | The caller's address isn't in the role's `Clients`. Often `localhost` resolved to `::1` while `Clients=localhost` means 127.0.0.1 | Call `127.0.0.1`, or add the address to `Clients` |
-| `action=stop` returns SUCCESS but the process keeps running | Sent to the ACI port | Send it to the **service** port |
+| `Client is not allowed to execute this action` | The caller's address isn't in the role's `Clients`. Often a connection URL with `localhost` resolved to `::1` while `Clients=localhost` means 127.0.0.1 | Send requests to `127.0.0.1`, or add the address to `Clients` |
+| `stop` returns SUCCESS but the process keeps running | Sent to the ACI port | Send `Stop` to the service port, or `kill -TERM` the PID found by its port |
+| Indexing stops partway; `logs/application.log` says "Disk full while attempting to prepare index command. Pausing..." | The disk holding the index is full. Content pauses rather than failing | Free space on that disk (`df -h`); Content carries on by itself |
 | An action is "not recognized" | Wrong action name for this version (e.g. `getfieldinfo` is not a 26.x Content action) | Check the component Help in its documentation zip (`grep -ril ACTION <docs folder>`) |
 | `getquerytagvalues` → "No query text supplied" | Needs `text=` | Add `text=*` |
 
@@ -39,7 +27,7 @@ END COPYRIGHT NOTICE
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Indexed documents don't show up for ~2 min | `DelayedSync=TRUE`, `MaxSyncDelay=120` | `DRESYNC` on the index port, or change the settings |
+| Indexed documents don't show up for ~2 min | `DelayedSync=TRUE`, `MaxSyncDelay=120` | `aci_write DRESYNC`, or change the settings |
 | `totalhits` doesn't match the document count | `totalresults=true` is an estimate | Use `GetStatus` database counts |
 | View previews fail | `IDOLPort` still 9060, or the source URL is unreachable or rate-limited | Point View at Content; check the reference is fetchable |
 
