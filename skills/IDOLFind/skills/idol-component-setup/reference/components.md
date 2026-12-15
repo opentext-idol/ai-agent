@@ -1,16 +1,3 @@
-<!--
-BEGIN COPYRIGHT NOTICE
-Copyright 2026 Open Text.
-
-The only warranties for products and services of Open Text and its affiliates and licensors
-("Open Text") are as may be set forth in the express warranty statements accompanying such
-products and services. Nothing herein should be construed as constituting an additional warranty.
-Open Text shall not be liable for technical or editorial errors or omissions contained herein.
-The information contained herein is subject to change without notice.
-
-END COPYRIGHT NOTICE
--->
-
 # Component notes
 
 ## Default ports
@@ -57,7 +44,7 @@ END COPYRIGHT NOTICE
   Then set `SecurityInfoKeys` to that absolute path. Protect the file (`chmod 600`), and use the same key in any component that must decrypt security info.
   - **The key is printed to stdout** (`PATH=<hex key>`). Don't paste that output into logs, reports or chat; discard it.
 - **Security repositories:** `[Security] 0=Autonomy` names the built-in user repository (others: LDAP, NT, OTDS modules). Front ends refer to it by this name; Find's `login.method` is `autonomy`.
-- **Users and roles:** use the Community admin UI (`/action=admin`) or ACI: `RoleAdd`, `UserAdd`, `RoleAddUserToRole`, `UserRead&RoleList=true`.
+- **Users and roles:** the Community admin UI (`/action=admin`), or the ACI actions `RoleAdd`, `UserAdd`, `RoleAddUserToRole`, `UserRead` with `RoleList=true`, `UserReadUserList`. See find-setup §4, and idol-access `reference/users.md` for who sets passwords.
 
 ## View
 

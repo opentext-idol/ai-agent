@@ -3,19 +3,6 @@ name: idol-component-setup
 description: How to install, license, configure, start, verify and stop an OpenText IDOL / Knowledge Discovery ACI component (Content, Agentstore, Community, View, Category, QMS, DAH/DIH and others) from its product zip, on Linux or Windows, as a process or a service. Covers the License Server connection, config file anatomy, ports, component dependencies and common failures. Use whenever an IDOL component needs setting up, licensing, starting/stopping or troubleshooting, whatever the install layout or tooling available.
 ---
 
-<!--
-BEGIN COPYRIGHT NOTICE
-Copyright 2026 Open Text.
-
-The only warranties for products and services of Open Text and its affiliates and licensors
-("Open Text") are as may be set forth in the express warranty statements accompanying such
-products and services. Nothing herein should be construed as constituting an additional warranty.
-Open Text shall not be liable for technical or editorial errors or omissions contained herein.
-The information contained herein is subject to change without notice.
-
-END COPYRIGHT NOTICE
--->
-
 # Setting up an IDOL component
 
 Every Knowledge Discovery server component (Content, Community, View, Category, QMS, …) is an **ACI server**:
@@ -34,9 +21,10 @@ The same procedure works for all of them. The checklist below has what each comm
    - Never echo or print them, or put them in commands you show, reports or messages.
    - When reading a credentials file back, extract the fields you need without printing it.
    - Never reuse a generated secret (such as Find's default admin password) for something else.
-3. **Use `127.0.0.1`, not `localhost`**, for every local request and every component-to-component host setting (see step 6).
-4. **Stop on the service port, and find processes by their port.** Never pattern-match on process names or command lines.
+3. **Use `127.0.0.1`, not `localhost`**, for every component-to-component host setting, and in the addresses you record for requests (step 6).
+4. **Find processes by their port.** Never pattern-match on process names or command lines.
 5. **Back up a config file before editing it** (`cp file file.orig`), and verify each component (step 6) before starting the next.
+6. **Load the idol-access skill before the first request to a running component.** It says how to make the requests written here as `aci_read`, `aci_write` and `aci_admin`. Installing, editing config files, starting processes and reading logs are ordinary shell work on the host; talking to a running component goes through idol-access.
 
 ## Component checklist: what each needs before its first start
 
@@ -60,8 +48,12 @@ Ask the user, or find in the workspace, before installing:
 | Ports | Defaults in `reference/components.md` | Clashes with other instances on the host, including containers. Check what's already listening |
 | Install location, OS user | User's choice; dev installs often go in a work folder, production in `/opt/...` or `C:\...` | Run as a non-admin user; keep data off temp folders |
 | Docs | `<Component>_<ver>_Documentation.zip` (HTML help) | Parameter details. Search them with `grep -ril` after extracting the zip |
+| Free disk space | `df -h` on the install location | Each Content or Agentstore extract is about 220 MB before any data, and Content's index needs room for the data you load. A full disk doesn't stop Content: it logs "Disk full while attempting to prepare index command. Pausing..." and waits |
 
-Check the License Server is reachable before going further. Any ACI reply shows the server is reachable, even an error such as "The action you attempted is not recognized" for `action=getstatus`. `http://HOST:PORT/action=LicenseInfo` is the proper check, because it lists the products and seats. On Windows, `Test-NetConnection HOST -Port PORT` checks the network path. If nothing answers, stop and tell the user: nothing can be licensed.
+Check the License Server is reachable before going further:
+- If idol-access can reach it, `aci_read LicenseInfo` lists the products and seats.
+- Otherwise check the network path only: `timeout 5 bash -c '</dev/tcp/HOST/PORT' && echo open` on Linux, `Test-NetConnection HOST -Port PORT` on Windows. The first component's `license.log` (step 4) then shows whether licensing works.
+- If nothing answers, stop and tell the user: nothing can be licensed.
 
 ## 2. Install = extract
 
@@ -107,10 +99,10 @@ Read `reference/licensing.md` for the details. In short:
 - **On start-up** the component requests a licence and caches it in `license/` and `uid/`. The licence is bound to the component host's IP or MAC address and to the component's **service port**.
 - **Changing the IP or service port:** stop the component, run `<exe> -revokelicense -configfile <cfg>`, change it, then start again.
 - **Check:**
-  - `action=GetLicenseInfo` on the component should show `<autn:validlicense>true`;
+  - `logs/application.log` contains a `Licensed for …` line;
   - `license.log` and `service.log` in the component folder;
-  - `logs/application.log` contains a `Licensed for …` line.
-- **Capacity:** `action=LicenseInfo` on the License Server shows seats in use and Content's document limits.
+  - once requests can reach it (step 6): `aci_read GetLicenseInfo` shows `license.validlicense` `"true"`.
+- **Capacity:** `aci_read LicenseInfo` on the License Server (if idol-access can reach it) shows seats in use and Content's document limits.
 
 ## 5. Start
 
@@ -127,31 +119,44 @@ Start the License Server first (if it's local), then dependencies before the com
 
 The working directory matters, because relative `[Paths]` and the `license/` and `uid/` folders resolve against it. A service file should set it.
 
-**Waiting for a start.** Start each process **once**, in the background, detached from your shell (`nohup … > console.log 2>&1 &`, or `setsid`), so it survives the command that started it. Then poll `GetStatus` on its ACI port every 2 s for **up to 60 s**: licensing and opening an index take a few seconds, Community longer. While waiting, read `logs/application.log`:
-- `Started.` or a SUCCESS reply: done.
+**Waiting for a start.** Start each process **once**, in the background, detached from your shell (`nohup … > console.log 2>&1 &`, or `setsid`), so it survives the command that started it. Then check every 2 s for **up to 60 s** whether `logs/application.log` says `Startup Successful.` (`Started.` on Community; View logs neither) and the ACI port is listening (`ss -ltnH 'sport = :ACIPORT'`): licensing and opening an index take a few seconds, Community longer. Read the log, not your own guesses:
+- `Startup Successful.` (Content, Agentstore) or `Started.` (Community) and the port listening: done. View writes no such line: its log ends with `Initialising thread` lines once it is ready, so for View the listening port and then `aci_read GetStatus` (once requests can reach it, step 6) are the proof.
 - An error: fix it, stop that process (by its port, or its PID if it has no port yet), then start again.
 - Still quiet after 60 s: check the process is alive and what the log says last (e.g. Community waiting for its Agentstore).
 
 **Never start a second copy of an instance that may still be starting**, and don't run it in the foreground under `timeout`: that stops the process abruptly and can leave a lock file behind that blocks the next start. The log holds the errors.
 
-## 6. Verify (all over HTTP: curl, PowerShell `Invoke-WebRequest`, or a browser)
+## 6. Connect and verify
 
-| Request | Expect |
+**On the host first:** `logs/application.log` has a licence line (`This license allows …` on Content and the Agentstore, `Licensed for …` on Community, `Your license expires in … days` on View) and then `Startup Successful.` (Content, Agentstore) or `Started.` (Community); View has no startup line, with no licence errors, and the ACI port is listening.
+
+**Then make each component reachable for requests:** follow idol-access, `reference/connections.md` (IDOL components), with the ports you chose. What the next steps will request:
+- indexing (idol-index): Content's index commands (`DREADD`, `DRESYNC`, …);
+- Find setup: Community's role and user actions (find-setup §4);
+- stopping: `Stop` on each service port.
+
+Each component's product documentation (the HTML help in its `*_Documentation.zip`) lists every action it supports.
+
+| Call | Expect |
 |---|---|
-| `http://127.0.0.1:ACI/action=GetStatus` | `<response>SUCCESS</response>`, version, databases (Content) |
-| `…/action=GetLicenseInfo` | `<autn:validlicense>true</autn:validlicense>` |
-| `…/action=GetVersion` | Version and build |
-| `…/action=GRL` | The request log (who called, when) |
-| `logs/application.log` | `Licensed for …`, then `Started.`; errors otherwise |
+| `GetStatus` | `response` SUCCESS, version, databases (Content) |
+| `GetVersion` | Version and build |
+| `GetLicenseInfo` | `license.validlicense` `"true"` |
+| `GRL` | The request log (who called, when) |
 
-**Use `127.0.0.1`, not `localhost`, for local requests.** With the default `Clients=localhost`, a request that arrives over IPv6 `::1` is refused with "Client is not allowed to execute this action". Alternatively, add `::1`, or the real client addresses, to the role's `Clients`.
+(All `aci_read`.)
+
+**"Client is not allowed to execute this action"** means the request came from an address the role's `Clients` doesn't cover. The default `Clients=localhost` means IPv4 `127.0.0.1` only: send requests to `127.0.0.1`, or add `::1` or the real client address to `Clients`.
 
 ## 7. Stop
 
 | Platform | How |
 |---|---|
-| Any | `http://HOST:SERVICEPORT/action=stop`. It must be the **service** port: the same action on the ACI port answers SUCCESS and does nothing. Content can take a few seconds to exit |
+| Any | `aci_admin Stop` on the **service** port (idol-access): `stop` on the ACI port answers SUCCESS and does nothing |
+| Linux, from the shell | A normal terminate signal (`kill -TERM PID`) to the PID found by its port, as the shipped `stop-*.sh` scripts do |
 | Services | `systemctl stop NAME`, or Windows Services |
+
+Content can take a few seconds to exit.
 
 Before deleting or replacing an instance's files (index, config), wait until **that** process has exited. Find it by the port it listens on (`ss -ltnp 'sport = :PORT'`, or `Get-NetTCPConnection -LocalPort PORT` on Windows), not by process name: two instances share `content.exe`, and pattern-matching tools like `pkill -f` can match your own shell.
 
