@@ -1,16 +1,3 @@
-<!--
-BEGIN COPYRIGHT NOTICE
-Copyright 2026 Open Text.
-
-The only warranties for products and services of Open Text and its affiliates and licensors
-("Open Text") are as may be set forth in the express warranty statements accompanying such
-products and services. Nothing herein should be construed as constituting an additional warranty.
-Open Text shall not be liable for technical or editorial errors or omissions contained herein.
-The information contained herein is subject to change without notice.
-
-END COPYRIGHT NOTICE
--->
-
 # Licensing IDOL components
 
 ## The model
@@ -26,11 +13,11 @@ END COPYRIGHT NOTICE
 ## Setting it up for a component
 
 1. Get the License Server host and ACI port (often handed over as `host:port` in a text file).
-2. Check it answers: `http://HOST:PORT/action=getstatus`. If you're allowed, `action=LicenseInfo` lists products, seats and Content document limits.
+2. Check it answers. If idol-access can reach it, `aci_read LicenseInfo` lists products, seats and Content document limits. Otherwise check the port is open (`timeout 5 bash -c '</dev/tcp/HOST/PORT'`, or `Test-NetConnection HOST -Port PORT`) and let the first component's `license.log` show the rest.
 3. Set the two `[License]` keys in the file the section is really read from. In stock configs that's `idol.common.cfg`, through `[License] < "idol.common.cfg" [License]`.
 4. Start the component, then check:
-   - `action=GetLicenseInfo` shows `<autn:validlicense>true`;
    - `logs/application.log` contains `Licensed for …`;
+   - `aci_read GetLicenseInfo` shows `license.validlicense` `"true"`, once requests can reach the component;
    - `license.log` and `service.log` in the component folder.
 
 ## Rules
@@ -56,7 +43,7 @@ END COPYRIGHT NOTICE
 
 ## Removing an instance (test installs, decommissioning)
 
-1. Stop it (`action=stop` on the service port; wait for that PID to exit).
+1. Stop it (`aci_admin Stop` on its service port, or `kill -TERM` the PID found by its port) and wait for that PID to exit.
 2. Run `<exe> -revokelicense -configfile <cfg>` from its folder, so the seat goes back to the License Server.
 3. Only after `Successfully revoked license from server`, delete the folder.
 

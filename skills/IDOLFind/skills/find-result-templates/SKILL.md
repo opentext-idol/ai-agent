@@ -3,27 +3,14 @@ name: find-result-templates
 description: Change how OpenText Find shows each search result or the document preview panel, using Handlebars templates - e.g. a product card with price, brand, rating and colour badges, or an image thumbnail. Covers templates.json, the template files, triggers (which documents use which template), the fields and helpers available, and the thumbnail fallback. Use when asked to customise result cards, result layout, the preview panel, or to show images or extra fields in search results.
 ---
 
-<!--
-BEGIN COPYRIGHT NOTICE
-Copyright 2026 Open Text.
-
-The only warranties for products and services of Open Text and its affiliates and licensors
-("Open Text") are as may be set forth in the express warranty statements accompanying such
-products and services. Nothing herein should be construed as constituting an additional warranty.
-Open Text shall not be liable for technical or editorial errors or omissions contained herein.
-The information contained herein is subject to change without notice.
-
-END COPYRIGHT NOTICE
--->
-
 # Find: result and preview templates
 
 ## Rules (read first)
 
-1. **Templates use `fieldsInfo` ids, not raw field names.** Every field a template reads must be defined in `config.json` `fieldsInfo` (find-fields-and-filters skill); adding one there needs a Find restart.
+1. **Templates use `fieldsInfo` ids, not raw field names.** Every field a template reads must be defined in `config.json` `fieldsInfo` (find-fields-and-filters skill); adding one there needs a config reload (find-fields-and-filters skill, "Apply"). For the shape of a `fieldsInfo` entry, see Find's own JSON schema for `config.json`: `unzip -p find.war WEB-INF/classes/config.schema.json | jq '.["$defs"].fieldInfo'` (in a Find source checkout: `webapp/idol/src/main/resources/config.schema.json`).
 2. **Back up** `customization/templates.json` before editing; keep it valid JSON.
-3. **Template changes need a reload** (as a FindAdmin user), not a restart. Field changes in `config.json` need a restart.
-4. **Passwords:** read them from the credentials file into a variable; never print them.
+3. **Template changes need a reload** (as a FindAdmin user), not a restart. Field changes in `config.json` need a config reload: `find_admin {"method": "POST", "path": "/api/admin/config/config/reload"}`.
+4. **Load the idol-access skill before the first request.** It says how to make the requests written here as `find_read`, `find_write` and `find_admin`, and which Find users exist. If no idol-access skill is available, stop and point the user to the skills README.
 
 ## Files
 
@@ -81,22 +68,14 @@ Keep the outer `default-result-container`, the `document-selected-indicator` and
 
 ## Steps
 
-1. Make sure every id the template uses is in `fieldsInfo` (restart Find if you added any).
+1. Make sure every id the template uses is in `fieldsInfo` (config reload if you added any).
 2. Write the template file and the `templates.json` entry; validate the JSON.
-3. Reload: `GET $F/api/admin/customization/config/reload` as a FindAdmin user (answers with a redirect; Find's `logs/server.log` shows "Reloading customization component").
+3. Reload: `find_admin {"method": "POST", "path": "/api/admin/customization/config/reload"}` as a user with FindAdmin (answers 204; Find's `logs/server.log` shows "Reloading customization component").
 
-**Images only, no template:** map the image URL field to the built-in `thumbnailUrl` id in `fieldsInfo` (`"thumbnailUrl": {"names": ["IMAGE_URL"], …}`). Find's default template shows it next to each result. Restart Find.
-
-Log in and keep the session cookie:
-```
-F=http://127.0.0.1:<find port>
-PW=$(sed -n 's/^user=curator password=\([^ ]*\).*/\1/p' credentials.txt)     # adapt to your credentials file
-curl -s -c jar.txt -o /dev/null -w '%{http_code} %{redirect_url}\n' --data-urlencode username=curator --data-urlencode "password=$PW" $F/authenticate
-#   302 to /public = logged in
-```
+**Images only, no template:** map the image URL field to the built-in `thumbnailUrl` id in `fieldsInfo` (`"thumbnailUrl": {"names": ["IMAGE_URL"], …}`). Find's default template shows it next to each result. Config reload.
 
 ## Done means (collect this evidence)
 
-1. `GET $F/customization/result-templates` lists your template file(s).
-2. A search that hits the triggering database returns documents whose `fieldMap` has every id the template uses: `GET $F/api/public/search/query-text-index/results?text=<term>&indexes=<DB>&start=1&max_results=3&summary=context&auto_correct=false` (`fieldMap` keys are lower-cased ids).
+1. `find_read /api/public/customization/result-templates` lists your template file(s).
+2. A search that hits the triggering database returns documents whose `fieldMap` has every id the template uses: `find_read /api/public/search/query-text-index/results?text=<term>&indexes=<DB>&start=1&max_results=3&summary=context&auto_correct=false` (`fieldMap` keys are lower-cased ids).
 3. **A screenshot of a search page** (find-ui-check skill), opened and checked: the cards show the template's values (e.g. the price and rating), not Find's default card. Pick a search term that only matches the triggering database, so its results are on the first page.

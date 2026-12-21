@@ -3,30 +3,22 @@ name: find-customize
 description: Start here for broad requests to tailor, customise or "make OpenText Find good for this data" - it says which Find customisation skill does what and in which order (fields and filters, result templates, dashboards, branding, UI check), plus sidebar application links, what each role sees, and features that need other IDOL components. For a specific change, load the specific skill directly.
 ---
 
-<!--
-BEGIN COPYRIGHT NOTICE
-Copyright 2026 Open Text.
-
-The only warranties for products and services of Open Text and its affiliates and licensors
-("Open Text") are as may be set forth in the express warranty statements accompanying such
-products and services. Nothing herein should be construed as constituting an additional warranty.
-Open Text shall not be liable for technical or editorial errors or omissions contained herein.
-The information contained herein is subject to change without notice.
-
-END COPYRIGHT NOTICE
--->
-
 # Customizing Find: which skill for what
 
 | To change | Skill | Where the change lives | Applied by |
 |---|---|---|---|
-| Field names, filters and their order, hidden filters, sort options, result tabs, message of the day | **find-fields-and-filters** | `config.json` | Find restart |
+| Field names, filters and their order, hidden filters, sort options, result tabs, message of the day | **find-fields-and-filters** | `config.json` | config reload |
 | How each result or the preview panel looks; images in results | **find-result-templates** | `customization/templates.json` + `templates/*.handlebars` | reload |
 | Dashboards and the saved searches behind them | **find-dashboard** | `customization/dashboards.json` + saved searches via API | reload |
 | Logos, highlight colours | **find-branding** | admin API; `customization/style.json` | immediate; reload |
 | Check what a user actually sees | **find-ui-check** | | |
+| Anything settings can't do: banner, favicon, title, product name, page layout | Not covered here: needs code changes to Find, then a build (`dev-build-docker/`, find-setup) and a new `find.war`. Ask before going that way. | Find's source code | new `find.war` |
 
-All files are in the Find home directory (`-Didol.find.home`). "Reload" = `GET /api/admin/customization/config/reload` as a FindAdmin user.
+All the settings files are in the Find home directory (`-Didol.find.home`); code changes are in Find's source repository. "Reload" = `find_admin {"method": "POST", "path": "/api/admin/customization/config/reload"}` as a user with FindAdmin; it re-reads `customization/*.json` (dashboards, templates, applications, style). "Config reload" = `find_admin {"method": "POST", "path": "/api/admin/config/config/reload"}` as a user with FindAdmin; it re-reads `config.json`. Each answers 204 when done and 500 (with the reason in Find's log) if a file is invalid; neither needs a restart.
+
+`config.json` has a JSON schema documenting every property, shipped inside Find: `unzip -p find.war WEB-INF/classes/config.schema.json` (in a Find source checkout: `webapp/idol/src/main/resources/config.schema.json`). Check key names and allowed values there before editing — Find ignores keys it doesn't recognise. The `customization/*.json` files have no schema; the skills above describe their shape.
+
+**Every request to Find or Content is made as the idol-access skill says**: load it before the first one. It also says which Find users exist. Each skill's checks name a user by its roles: one with FindUser, FindBI and FindAdmin for changes, and one with FindUser only to see what end users get. If one is missing, create it (find-setup §4) or ask the user.
 
 ## Tailoring Find to a new dataset: order of work
 
